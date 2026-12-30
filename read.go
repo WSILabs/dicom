@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"log"
+	"io"
 	"math"
 	"math/bits"
 	"strconv"
@@ -356,9 +356,16 @@ func (r *reader) readPixelData(vl uint32, d *Dataset, fc chan<- *frame.Frame) (V
 		}
 
 		for !r.rawReader.IsLimitExhausted() {
+			itemStart := r.rawReader.BytesRead()
 			data, endOfItems, err := r.readRawItem(r.opts.skipPixelData /*shouldSkip*/)
 			if err != nil {
-				break
+				if errors.Is(err, io.EOF) && r.rawReader.BytesRead() == itemStart {
+					// The input ends where the next item would start: the
+					// Sequence Delimitation Item is missing, which the limit
+					// check above tolerates too.
+					break
+				}
+				return nil, fmt.Errorf("readPixelData: %w", err)
 			}
 
 			if endOfItems {
@@ -991,17 +998,15 @@ func (r *reader) readRawItem(shouldSkip bool) ([]byte, bool, error) {
 
 	if *t == tag.SequenceDelimitationItem {
 		if vl != 0 {
-			log.Printf("SequenceDelimitationItem's VL != 0: %d", vl)
+			return nil, true, fmt.Errorf("readRawItem: Sequence Delimitation Item length %d, not 0 (PS3.5 7.5)", vl)
 		}
 		return nil, true, nil
 	}
 	if *t != tag.Item {
-		log.Printf("Expect Item in pixeldata but found tag %s", tag.DebugString(*t))
-		return nil, false, nil
+		return nil, true, fmt.Errorf("readRawItem: expected an item in encapsulated pixel data, found %s", tag.DebugString(*t))
 	}
 	if vl == tag.VLUndefinedLength {
-		log.Println("Expect defined-length item in pixeldata")
-		return nil, false, nil
+		return nil, true, errors.New("readRawItem: an item of undefined length in encapsulated pixel data (PS3.5 A.4 gives each a defined length)")
 	}
 	if vr != "NA" {
 		return nil, true, fmt.Errorf("readRawItem: expected VR=NA, got VR=%s", vr)

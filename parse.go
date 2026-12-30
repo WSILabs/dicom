@@ -249,9 +249,15 @@ func (p *Parser) Next() (*Element, error) {
 		}
 		return nil, ErrorEndOfDICOM
 	}
+	start := p.reader.rawReader.BytesRead()
 	elem, err := p.reader.readElement(&p.dataset, p.frameChannel)
 	if err != nil {
-		// TODO: tolerate some kinds of errors and continue parsing
+		if errors.Is(err, io.EOF) && p.reader.rawReader.BytesRead() > start {
+			// The input ended inside this element: truncated, not finished.
+			// Only an EOF where the next element would start is the end of
+			// the dataset, so this error must not wrap io.EOF.
+			return nil, fmt.Errorf("%w: the input ends inside the element at byte %d: %v", io.ErrUnexpectedEOF, start, err)
+		}
 		return nil, err
 	}
 
