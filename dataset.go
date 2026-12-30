@@ -52,12 +52,32 @@ func (d *Dataset) transferSyntax() (binary.ByteOrder, bool, error) {
 // FindElementByTagNested searches through the dataset and returns a pointer to the matching element.
 // This call searches through a flat representation of the dataset, including within sequences.
 func (d *Dataset) FindElementByTagNested(tag tag.Tag) (*Element, error) {
-	for e := range d.FlatIterator() {
-		if e.Tag == tag {
-			return e, nil
-		}
+	// Searched directly, in FlatIterator's order: ranging over FlatIterator
+	// and returning on a match left its goroutine blocked for good, holding
+	// the whole Dataset.
+	if e := findNested(d.Elements, tag); e != nil {
+		return e, nil
 	}
 	return nil, fmt.Errorf("unable to find %v element: %w", tag, ErrorElementNotFound)
+}
+
+// findNested returns the first element with tag t in elems, depth first: each
+// element, then the items of a sequence.
+func findNested(elems []*Element, t tag.Tag) *Element {
+	for _, e := range elems {
+		if e.Tag == t {
+			return e
+		}
+		if e.Value == nil || e.Value.ValueType() != Sequences {
+			continue
+		}
+		for _, item := range e.Value.GetValue().([]*SequenceItemValue) {
+			if f := findNested(item.elements, t); f != nil {
+				return f
+			}
+		}
+	}
+	return nil
 }
 
 // FlatIterator will be deprecated soon in favor of
