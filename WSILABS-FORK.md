@@ -69,6 +69,16 @@ open PRs and issues were last surveyed on 2026-12-29.
      the data set.
    - This differs from upstream on purpose.
 9. **Upstream #380** (a benchmark fix, test only), which the fork lacked.
+10. **A UN of undefined length read as Implicit VR; delimiter and 0xFFFF lengths
+    refused** (`read.go`, `.5`).
+    - PS3.5 6.2.2 says a UN of undefined length holds Implicit VR Little Endian
+      in any transfer syntax. It was read as the file's syntax, so Explicit VR
+      files with one, such as a private sequence stored by a node that didn't
+      know it, or a standard one from an old dictionary, failed to parse.
+    - Item and Sequence Delimitation Items are read as a tag and a 4-byte length
+      in every syntax, and one with a nonzero length is an error.
+    - A 2-byte length of 0xFFFF is an error, no longer taken for undefined.
+    - These match WSILabs/wsireader's header walk (#203).
 
 ## Maintaining it
 
