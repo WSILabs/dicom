@@ -21,6 +21,14 @@ sat unmerged), so wsitools consumes this fork via `go.mod replace`.
    - JPEG XL — `…4.110`/`.111`/`.112` (Sup 235).
 2. **Module path rebranded** to `github.com/WSILabs/dicom` (`scripts/wsilabs-rebrand.sh`)
    so the fork is consumable via a remote `go.mod replace`.
+3. **Native Pixel Data VR by bit depth** (`element.go`, `v1.1.0-wsilabs.2`): `NewElement`
+   gives native Pixel Data OB for 8-bit samples and OW otherwise; upstream always uses OW.
+4. **OV, SV and UV read and written with a 4-byte length** (`read.go`, `write.go`,
+   `pkg/tag/tag.go`): upstream gives these VRs a 2-byte length in Explicit VR, where
+   PS3.5 Table 7.1-1 requires two reserved bytes and a 4-byte length, so any file with an
+   Extended Offset Table (7FE0,0001) loses sync after it. Their values are bytes.
+   Cherry-picked from upstream PR #398 (ivancmrad), for upstream issue #390; tests in
+   `verylong_test.go`.
 
 No other behavior is changed.
 
