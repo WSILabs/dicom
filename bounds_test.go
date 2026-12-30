@@ -326,29 +326,17 @@ func TestParse_RefusesSizesAndNestingTheInputDoesNotHold(t *testing.T) {
 }
 
 func TestParse_EncapsulatedFrameLongerThanInput(t *testing.T) {
-	// A frame read error ends encapsulated PixelData without failing the
-	// parse, as upstream does for a truncated file: the frames before it are
-	// kept and nothing after is read as elements.
+	// A frame longer than the input is an error, refused before anything is
+	// allocated. Upstream ends the frames there without failing the parse,
+	// so a truncated file read as complete; WSILabs/dicom returns the error.
 	data := explicitFile(
 		explicitElem(tag.PixelData, "OB", tag.VLUndefinedLength, nil),
 		implicitElem(tag.Item, 0, nil),
 		implicitElem(tag.Item, 4, []byte{1, 2, 3, 4}),
 		implicitElem(tag.Item, hugeVL, bytes.Repeat([]byte{0xff, 0xd8}, 16)),
 	)
-	ds, err := parseBounded(t, data, maxBoundedAlloc)
-	if err != nil {
-		t.Fatalf("Parse error = %v", err)
-	}
-	e, err := ds.FindElementByTag(tag.PixelData)
-	if err != nil {
-		t.Fatal(err)
-	}
-	frames := MustGetPixelDataInfo(e.Value).Frames
-	if len(frames) != 1 || !bytes.Equal(frames[0].EncapsulatedData.Data, []byte{1, 2, 3, 4}) {
-		t.Errorf("frames = %v, want the one complete frame", frames)
-	}
-	if last := ds.Elements[len(ds.Elements)-1]; last.Tag != tag.PixelData {
-		t.Errorf("last element = %v, want PixelData", last.Tag)
+	if _, err := parseBounded(t, data, maxBoundedAlloc); !errors.Is(err, dicomio.ErrorInsufficientBytesLeft) {
+		t.Errorf("Parse error = %v, want %v", err, dicomio.ErrorInsufficientBytesLeft)
 	}
 }
 
@@ -569,25 +557,25 @@ var untrustedLimitCases = []struct {
 	name string
 	body []byte
 	opts []ParseOption
-	// parses is set where upstream ends the parse without an error: ints
-	// and floats stop at the end of the input, and encapsulated PixelData
-	// ends its frames.
+	// parses is set where the parse ends without an error. Upstream ends
+	// ints, floats and encapsulated PixelData at the end of the input
+	// without one; WSILabs/dicom makes a value that runs past the end of
+	// the input an error (io.ErrUnexpectedEOF), so none parse.
 	parses bool
 }{
 	{name: "string", body: explicitElem(tag.TextValue, "UT", 4<<20, incompressible(8<<10))},
 	{name: "OB", body: explicitElem(privateBytesTag, "OB", 4<<20, incompressible(8<<10))},
 	{name: "OW", body: explicitElem(privateBytesTag, "OW", 4<<20, incompressible(8<<10))},
 	{name: "UN", body: explicitElem(privateUnknownTag, "UN", 4<<20, incompressible(8<<10))},
-	{name: "US", body: explicitElem(tag.Rows, "US", 0xfffe, incompressible(8<<10)), parses: true},
-	{name: "FD", body: explicitElem(tag.TimeRange, "FD", 0xfff8, incompressible(8<<10)), parses: true},
+	{name: "US", body: explicitElem(tag.Rows, "US", 0xfffe, incompressible(8<<10))},
+	{name: "FD", body: explicitElem(tag.TimeRange, "FD", 0xfff8, incompressible(8<<10))},
 	{
 		name: "undefined length OB item",
 		body: cat(explicitElem(privateBytesTag, "OB", tag.VLUndefinedLength, nil), implicitElem(tag.Item, 4<<20, incompressible(8<<10))),
 	},
 	{
 		name:   "encapsulated frame",
-		body:   cat(explicitElem(tag.PixelData, "OB", tag.VLUndefinedLength, nil), implicitElem(tag.Item, 0, nil), implicitElem(tag.Item, 4<<20, incompressible(8<<10))),
-		parses: true,
+		body: cat(explicitElem(tag.PixelData, "OB", tag.VLUndefinedLength, nil), implicitElem(tag.Item, 0, nil), implicitElem(tag.Item, 4<<20, incompressible(8<<10))),
 	},
 	{
 		name: "unprocessed PixelData",

@@ -51,6 +51,9 @@ func NewReader(in *bufio.Reader, bo binary.ByteOrder, limit int64) *Reader {
 	}
 }
 
+// BytesRead returns how many bytes have been read so far.
+func (r *Reader) BytesRead() int64 { return r.bytesRead }
+
 func (r *Reader) BytesLeftUntilLimit() int64 {
 	if r.limit == LimitReadUntilEOF {
 		return math.MaxInt64
