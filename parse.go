@@ -71,13 +71,19 @@ func ParseUntilEOF(in io.Reader, frameChan chan *frame.Frame, opts ...ParseOptio
 func parseInternal(in io.Reader, bytesToRead int64, frameChan chan *frame.Frame, opts ...ParseOption) (Dataset, error) {
 	p, err := NewParser(in, bytesToRead, frameChan, opts...)
 	if err != nil {
+		if frameChan != nil {
+			close(frameChan)
+		}
 		return Dataset{}, err
 	}
+	// The frame channel is closed however the parse ends, so a consumer
+	// ranging over it doesn't block for good after an error.
+	defer p.closeFrameChannel()
 
 	for !p.reader.rawReader.IsLimitExhausted() {
 		_, err := p.Next()
 		if err != nil {
-			if errors.Is(err, io.EOF) {
+			if errors.Is(err, io.EOF) || errors.Is(err, ErrorEndOfDICOM) {
 				// exiting on EOF
 				err = nil
 				break
@@ -86,11 +92,6 @@ func parseInternal(in io.Reader, bytesToRead int64, frameChan chan *frame.Frame,
 			// exit on error
 			return p.dataset, err
 		}
-	}
-
-	// Close the frameChannel if needed
-	if p.frameChannel != nil {
-		close(p.frameChannel)
 	}
 	return p.dataset, nil
 }
@@ -122,6 +123,8 @@ type Parser struct {
 	// file is optional, might be populated if reading from an underlying file
 	file         *os.File
 	frameChannel chan *frame.Frame
+	// frameChannelClosed is set once closeFrameChannel has closed it.
+	frameChannelClosed bool
 }
 
 // NewParser returns a new Parser that points to the provided io.Reader, with bytesToRead bytes left to read. NewParser
@@ -242,11 +245,8 @@ func canReadElementFromBytes(buf []byte, optSet parseOptSet, bo binary.ByteOrder
 
 // Next parses and returns the next top-level element from the DICOM this Parser points to.
 func (p *Parser) Next() (*Element, error) {
-	if !p.reader.moreToRead() {
-		// Close the frameChannel if needed
-		if p.frameChannel != nil {
-			close(p.frameChannel)
-		}
+	if !p.reader.moreToRead() || p.trailingPadding() {
+		p.closeFrameChannel()
 		return nil, ErrorEndOfDICOM
 	}
 	start := p.reader.rawReader.BytesRead()
@@ -406,4 +406,38 @@ func SkipProcessingPixelDataValue() ParseOption {
 	return func(set *parseOptSet) {
 		set.skipProcessingPixelDataValue = true
 	}
+}
+
+// closeFrameChannel closes the frame channel, if there is one, once.
+func (p *Parser) closeFrameChannel() {
+	if p.frameChannel != nil && !p.frameChannelClosed {
+		close(p.frameChannel)
+		p.frameChannelClosed = true
+	}
+}
+
+// trailingPadding reports whether what is left of the input is fewer than
+// 8 bytes, all zero: padding after the data set, which ends it, rather than
+// an element cut short.
+func (p *Parser) trailingPadding() bool {
+	r := p.reader.rawReader
+	if r.ExactLimit() {
+		left := r.BytesLeftUntilLimit()
+		if left <= 0 || left >= 8 {
+			return false
+		}
+		b, err := r.Peek(int(left))
+		return err == nil && len(b) == int(left) && allZero(b)
+	}
+	b, err := r.Peek(8)
+	return len(b) > 0 && len(b) < 8 && errors.Is(err, io.EOF) && allZero(b)
+}
+
+func allZero(b []byte) bool {
+	for _, c := range b {
+		if c != 0 {
+			return false
+		}
+	}
+	return true
 }

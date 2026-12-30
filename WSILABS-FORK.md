@@ -64,7 +64,9 @@ open PRs and issues were last surveyed on 2026-12-29.
    - In encapsulated Pixel Data, a frame or item error, a misplaced tag, an
      undefined-length item or a Sequence Delimitation Item with a length was
      logged and read past. Each is now an error.
-   - A missing final Sequence Delimitation Item is still tolerated.
+   - Still tolerated: a missing final Sequence Delimitation Item, one with a
+     nonzero length (never read), and fewer than 8 zero bytes of padding after
+     the data set.
    - This differs from upstream on purpose.
 9. **Upstream #380** (a benchmark fix, test only), which the fork lacked.
 
@@ -86,12 +88,10 @@ open PRs and issues were last surveyed on 2026-12-29.
 
 ## Consuming it
 
-wsitools:
+wsireader and wsitools require `github.com/WSILabs/dicom` directly and import
+its paths:
 
 ```
 // go.mod
-replace github.com/suyashkumar/dicom => github.com/WSILabs/dicom v1.1.0-wsilabs.4
+require github.com/WSILabs/dicom v1.1.0-wsilabs.4
 ```
-
-wsitools keeps importing `github.com/suyashkumar/dicom/...`; the replace remaps it.
-wsireader requires `github.com/WSILabs/dicom` directly.

@@ -997,16 +997,15 @@ func (r *reader) readRawItem(shouldSkip bool) ([]byte, bool, error) {
 	}
 
 	if *t == tag.SequenceDelimitationItem {
-		if vl != 0 {
-			return nil, true, fmt.Errorf("readRawItem: Sequence Delimitation Item length %d, not 0 (PS3.5 7.5)", vl)
-		}
+		// A nonzero length is wrong (PS3.5 7.5) but harmless here, since it
+		// is never read, and writers emit it: it is ignored, as upstream did.
 		return nil, true, nil
 	}
 	if *t != tag.Item {
-		return nil, true, fmt.Errorf("readRawItem: expected an item in encapsulated pixel data, found %s", tag.DebugString(*t))
+		return nil, true, fmt.Errorf("readRawItem: expected an item, found %s", tag.DebugString(*t))
 	}
 	if vl == tag.VLUndefinedLength {
-		return nil, true, errors.New("readRawItem: an item of undefined length in encapsulated pixel data (PS3.5 A.4 gives each a defined length)")
+		return nil, true, errors.New("readRawItem: an item of undefined length, where each must have a defined one")
 	}
 	if vr != "NA" {
 		return nil, true, fmt.Errorf("readRawItem: expected VR=NA, got VR=%s", vr)
@@ -1019,12 +1018,6 @@ func (r *reader) readRawItem(shouldSkip bool) ([]byte, bool, error) {
 	} else {
 		data, err := r.rawReader.ReadBytes(int64(vl))
 		if err != nil {
-			if errors.Is(err, dicomio.ErrorInsufficientBytesLeft) {
-				// readPixelData ends the frames on this error and goes on
-				// parsing, so the reader must be at the limit, where reading
-				// the value would have left it.
-				_ = r.rawReader.Skip(r.rawReader.BytesLeftUntilLimit())
-			}
 			return nil, false, fmt.Errorf("readRawItem: error when reading item %v (vl=%d) value: %w", t, vl, err)
 		}
 		return data, false, nil
