@@ -287,6 +287,12 @@ func writeElement(w *dicomio.Writer, elem *Element, opts writeOptSet) error {
 	var valueData = &bytes.Buffer{}
 	if elem.Value != nil {
 		bo, implicit := w.GetTransferSyntax()
+		if vr == vrraw.Unknown && elem.Value.ValueType() == Sequences {
+			// A UN sequence's contents are Implicit VR Little Endian
+			// whatever the transfer syntax (PS3.5 6.2.2), as the reader
+			// reads them.
+			bo, implicit = binary.LittleEndian, true
+		}
 		subWriter := dicomio.NewWriter(valueData, bo, implicit)
 		err := writeValue(subWriter, elem.Tag, elem.Value, elem.Value.ValueType(), vr, elem.ValueLength, opts)
 		if err != nil {
