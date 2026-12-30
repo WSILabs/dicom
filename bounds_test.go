@@ -16,10 +16,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/suyashkumar/dicom/pkg/dicomio"
-	"github.com/suyashkumar/dicom/pkg/frame"
-	"github.com/suyashkumar/dicom/pkg/tag"
-	"github.com/suyashkumar/dicom/pkg/uid"
+	"github.com/WSILabs/dicom/pkg/dicomio"
+	"github.com/WSILabs/dicom/pkg/frame"
+	"github.com/WSILabs/dicom/pkg/tag"
+	"github.com/WSILabs/dicom/pkg/uid"
 )
 
 // hugeVL is far more than any test input holds. It is small enough that the

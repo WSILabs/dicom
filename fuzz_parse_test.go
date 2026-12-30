@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/suyashkumar/dicom/pkg/tag"
-	"github.com/suyashkumar/dicom/pkg/uid"
+	"github.com/WSILabs/dicom/pkg/tag"
+	"github.com/WSILabs/dicom/pkg/uid"
 )
 
 // vendorSeedsEnv names a directory of extra .dcm seeds for FuzzParse. The
