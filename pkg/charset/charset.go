@@ -65,8 +65,13 @@ var htmlEncodingNames = map[string]string{
 	"ISO 2022 IR 148": "iso-ir-148",
 	"ISO 2022 IR 149": "euc-kr",
 	"ISO 2022 IR 159": "iso-2022-jp",
-	"ISO_IR 166":      "iso-ir-166",
-	"ISO 2022 IR 166": "iso-ir-166",
+	// TIS 620-2533 (Thai). Go's htmlindex has no "iso-ir-166"; "tis-620" is
+	// its WHATWG label, decoded as windows-874, a superset.
+	"ISO_IR 166":      "tis-620",
+	"ISO 2022 IR 166": "tis-620",
+	// ISO 8859-15 (Latin alphabet No. 9), PS3.3 C.12.1.1.2.
+	"ISO_IR 203":      "iso-8859-15",
+	"ISO 2022 IR 203": "iso-8859-15",
 	"ISO 2022 IR 87":  "iso-2022-jp",
 	"ISO 2022 IR 58":  "iso-ir-58",
 	"ISO_IR 192":      "utf8",
@@ -89,7 +94,7 @@ func ParseSpecificCharacterSet(encodingNames []string) (CodingSystem, error) {
 			if htmlName != "" {
 				d, err := htmlindex.Get(htmlName)
 				if err != nil {
-					panic(fmt.Sprintf("Encoding name %s (for %s) not found", name, htmlName))
+					return CodingSystem{}, fmt.Errorf("ParseSpecificCharacterSet: no decoder for character set '%s' (%s): %w", name, htmlName, err)
 				}
 				c = d.NewDecoder()
 			}
