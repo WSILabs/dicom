@@ -1,49 +1,97 @@
 # WSILabs fork of suyashkumar/dicom
 
-This is a **minimal, tracking fork** of [`suyashkumar/dicom`](https://github.com/suyashkumar/dicom),
-maintained for [`wsilabs/wsitools`](https://github.com/wsilabs/wsitools)'s DICOM-WSM writer.
+This is a **maintained fork** of [`suyashkumar/dicom`](https://github.com/suyashkumar/dicom)
+(MIT). It is the DICOM parser of [`wsilabs/wsireader`](https://github.com/wsilabs/wsireader)
+and the DICOM-WSM writer and parser of [`wsilabs/wsitools`](https://github.com/wsilabs/wsitools).
 
 ## Why this fork exists
 
-`suyashkumar/dicom` is the only Go library that writes DICOM, but its v1.1.0 UID
-dictionary predates several now-standard JPEG-family transfer syntaxes, and it has
-no API to register UIDs at runtime. `dicom.Write` therefore refuses to emit a
-transfer syntax it doesn't know (`UID '…' not found in dictionary`), even though
-the body encoding is identical Explicit VR LE for every encapsulated syntax.
-Upstream is effectively frozen for merges (the equivalent fix, upstream PR #377,
-sat unmerged), so wsitools consumes this fork via `go.mod replace`.
+It began as a minimal tracking fork. Upstream's v1.1.0 UID dictionary lacked the
+HTJ2K and JPEG XL transfer syntaxes, so `dicom.Write` refused them.
+
+Upstream has since stopped merging changes: one PR in 2026, a benchmark fix,
+against more than fifty open PRs. The fixes that matter to us sit in unmerged
+PRs and other forks, or nowhere. So this fork is where they land. Upstream's
+open PRs and issues were last surveyed on 2026-12-29.
 
 ## What's changed vs upstream
 
 1. **Transfer-syntax UID dictionary additions** (`pkg/uid/uid_definitions.go`,
    marked `WSILabs fork additions`):
-   - High-Throughput JPEG 2000 — `…4.201`–`…4.205` (Sup 232; mirrors upstream PR #377).
-   - JPEG XL — `…4.110`/`.111`/`.112` (Sup 235).
-2. **Module path rebranded** to `github.com/WSILabs/dicom` (`scripts/wsilabs-rebrand.sh`)
-   so the fork is consumable via a remote `go.mod replace`.
-3. **Native Pixel Data VR by bit depth** (`element.go`, `v1.1.0-wsilabs.2`): `NewElement`
-   gives native Pixel Data OB for 8-bit samples and OW otherwise; upstream always uses OW.
+   - High-Throughput JPEG 2000: `…4.201` to `…4.205` (Sup 232; mirrors upstream PR 377).
+   - JPEG XL: `…4.110`/`.111`/`.112` (Sup 235).
+2. **Module path rebranded** to `github.com/WSILabs/dicom` (`scripts/wsilabs-rebrand.sh`),
+   so the fork can be consumed through a remote `go.mod replace`.
+3. **Native Pixel Data VR by bit depth** (`element.go`, `v1.1.0-wsilabs.2`).
+   `NewElement` gives native Pixel Data OB for 8-bit samples and OW otherwise;
+   upstream always uses OW.
 4. **OV, SV and UV read and written with a 4-byte length** (`read.go`, `write.go`,
-   `pkg/tag/tag.go`): upstream gives these VRs a 2-byte length in Explicit VR, where
-   PS3.5 Table 7.1-1 requires two reserved bytes and a 4-byte length, so any file with an
-   Extended Offset Table (7FE0,0001) loses sync after it. Their values are bytes.
-   Cherry-picked from upstream PR #398 (ivancmrad), for upstream issue #390; tests in
-   `verylong_test.go`.
+   `pkg/tag/tag.go`, `v1.1.0-wsilabs.3`).
+   - Upstream gives these VRs a 2-byte length in Explicit VR. PS3.5 Table 7.1-1
+     requires two reserved bytes and a 4-byte length, so any file with an
+     Extended Offset Table (7FE0,0001) lost sync after it.
+   - Their values are bytes.
+   - Cherry-picked from upstream PR 398 (ivancmrad), for upstream issue 390;
+     tests in `verylong_test.go`.
+5. **Parsing bounded by the input, malformed values as errors** (`v1.1.0-wsilabs.4`):
+   twelve commits cherry-picked from [TravvDX/dicom](https://github.com/TravvDX/dicom)
+   (Marc Akbar, MIT, October 2026), with authorship kept. `CHANGES.md` is their
+   detailed list. In short:
+   - a declared length is checked against the bytes left before anything is
+     allocated, deflated input included;
+   - sequences nest at most 64 deep;
+   - native Pixel Data is sized in 64 bits;
+   - a Specific Character Set written as UN or OB is read as text;
+   - malformed header values return errors instead of panicking;
+   - an unknown transfer syntax under `1.2.840.10008.1.2.` is read as Explicit
+     VR Little Endian;
+   - the JPIP Referenced Deflate syntaxes are inflated;
+   - an allocation-capped `FuzzParse`.
+6. **`FindElementByTagNested` without a goroutine leak** (`dataset.go`, `.4`).
+   - It ranged over `FlatIterator` and returned on a match, so the feeding
+     goroutine blocked for good, holding the whole Dataset.
+   - It now searches directly, in the same order.
+   - For WSILabs/wsireader#205.
+7. **Thai and Latin-9 character sets** (`pkg/charset`, `.4`):
+   - ISO_IR 166 decodes as TIS-620 (it panicked);
+   - ISO_IR 203 decodes as ISO 8859-15 (it was unknown);
+   - a name without a decoder is an error, not a panic.
+8. **Truncated or malformed input is an error** (`parse.go`, `read.go`, `.4`).
+   - Upstream, and TravvDX after it, took any error wrapping `io.EOF` for the
+     end of the data set, so a file cut inside a sequence parsed without an
+     error. Now only an EOF where the next element would start ends it; else
+     `io.ErrUnexpectedEOF`.
+   - In encapsulated Pixel Data, a frame or item error, a misplaced tag, an
+     undefined-length item or a Sequence Delimitation Item with a length was
+     logged and read past. Each is now an error.
+   - A missing final Sequence Delimitation Item is still tolerated.
+   - This differs from upstream on purpose.
+9. **Upstream #380** (a benchmark fix, test only), which the fork lacked.
 
-No other behavior is changed.
+## Maintaining it
 
-## Consuming it (wsitools)
+- **No automatic sync.** The weekly upstream-sync workflow was removed on
+  2026-12-30: it never opened a PR, and upstream merges almost nothing. Check
+  upstream's open PRs and issues by hand from time to time.
+- **Each change is small:** one concern, with a test, and listed above with its
+  version and the upstream issue or PR it answers.
+- **History stays linear:** merge with rebase, and tag `v1.1.0-wsilabs.N` on main.
+- **Cherry-pick with authorship kept:** use `git cherry-pick -x` from
+  `pull/N/head` or another fork, then rebrand any upstream import paths.
+- **Gates for a parser change:**
+  - the fork's tests and fuzz targets;
+  - wsireader's suite and its DICOM gate, built against the change;
+  - a before/after parse of every local DICOM file, done the way wsitools reads
+    them.
+
+## Consuming it
+
+wsitools:
 
 ```
 // go.mod
-replace github.com/suyashkumar/dicom => github.com/WSILabs/dicom v1.1.0-wsilabs.1
+replace github.com/suyashkumar/dicom => github.com/WSILabs/dicom v1.1.0-wsilabs.4
 ```
 
 wsitools keeps importing `github.com/suyashkumar/dicom/...`; the replace remaps it.
-
-## Staying current
-
-`.github/workflows/wsilabs-sync-upstream.yml` runs weekly: if upstream advanced it
-merges `upstream/main`, re-applies the rebrand, builds + tests, and opens a PR. It
-also emits a notice if upstream has finally shipped the HTJ2K UIDs — at which point
-this fork can be retired and the `replace` dropped.
+wsireader requires `github.com/WSILabs/dicom` directly.

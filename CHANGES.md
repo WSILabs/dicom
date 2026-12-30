@@ -1,4 +1,8 @@
-# Changes in this fork
+# Changes in TravvDX/dicom
+
+> Carried into WSILabs/dicom with TravvDX's commits (v1.1.0-wsilabs.4). This is
+> their list as they wrote it; WSILABS-FORK.md lists this fork's changes,
+> including where it now differs (truncated input is an error).
 
 ## v1.1.1-travv.1 (from upstream v1.1.0)
 
