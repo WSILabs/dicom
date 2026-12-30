@@ -174,9 +174,11 @@ func (r *reader) readVL(isImplicit bool, t tag.Tag, vr string) (uint32, error) {
 			return 0, err
 		}
 		vl := uint32(vl16)
-		// Rectify Undefined Length VL
+		// A 2-byte length can't be undefined: 0xFFFF was taken for one,
+		// so a value of that length was read to the end of the input, and
+		// no value has an odd length (PS3.5 7.1.1).
 		if vl == 0xffff {
-			vl = tag.VLUndefinedLength
+			return 0, fmt.Errorf("2-byte value length 0xFFFF for element %v (VR %s)", t, vr)
 		}
 		return vl, nil
 	}
@@ -214,6 +216,12 @@ func (r *reader) readValue(t tag.Tag, vr string, vl uint32, isImplicit bool, d *
 	// correctly.
 	case tag.VRUnknown:
 		if vl == tag.VLUndefinedLength {
+			// A UN of undefined length holds Implicit VR Little Endian,
+			// whatever the transfer syntax (PS3.5 6.2.2): it was read as the
+			// file's syntax, so an Explicit VR file misread its contents.
+			bo, implicit := r.rawReader.ByteOrder(), r.rawReader.IsImplicit()
+			r.rawReader.SetTransferSyntax(binary.LittleEndian, true)
+			defer r.rawReader.SetTransferSyntax(bo, implicit)
 			return r.readSequence(t, vr, vl, d)
 		}
 		return r.readBytes(t, vr, vl)
@@ -946,8 +954,10 @@ func (r *reader) readElement(d *Dataset, fc chan<- *frame.Frame) (*Element, erro
 	debug.Logf("readElement: tag: %s", t.String())
 
 	readImplicit := r.rawReader.IsImplicit()
-	if *t == tag.Item {
-		// Always read implicit for item elements
+	delimiter := *t == tag.ItemDelimitationItem || *t == tag.SequenceDelimitationItem
+	if *t == tag.Item || delimiter {
+		// Items and delimiters have no VR in any transfer syntax (PS3.5
+		// 7.5): a tag and a 4-byte length.
 		readImplicit = true
 	}
 
@@ -960,6 +970,11 @@ func (r *reader) readElement(d *Dataset, fc chan<- *frame.Frame) (*Element, erro
 	vl, err := r.readVL(readImplicit, *t, vr)
 	if err != nil {
 		return nil, fmt.Errorf("readElement: error when reading VL for element %v: %w", t, err)
+	}
+	if delimiter && vl != 0 {
+		// PS3.5 7.5: a delimiter's length is 0. Read as a value's, it made
+		// the parser allocate it.
+		return nil, fmt.Errorf("readElement: delimiter %v has length %d, not 0", t, vl)
 	}
 	debug.Logf("readElement: vl: %d", vl)
 

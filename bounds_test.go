@@ -128,6 +128,12 @@ func nestedUndefined(depth int, vr string) []byte {
 	}
 	open := cat(explicitElem(t, vr, tag.VLUndefinedLength, nil), itemUndefined)
 	closing := cat(itemDelimitation, seqDelimitation)
+	if vr == "UN" && depth > 0 {
+		// A UN of undefined length holds Implicit VR Little Endian (PS3.5
+		// 6.2.2), so the UNs nested in it are Implicit VR elements.
+		inner := cat(implicitElem(t, tag.VLUndefinedLength, nil), itemUndefined)
+		return cat(open, bytes.Repeat(inner, depth-1), bytes.Repeat(closing, depth))
+	}
 	return cat(bytes.Repeat(open, depth), bytes.Repeat(closing, depth))
 }
 
