@@ -557,11 +557,9 @@ var untrustedLimitCases = []struct {
 	name string
 	body []byte
 	opts []ParseOption
-	// parses is set where the parse ends without an error. Upstream ends
-	// ints, floats and encapsulated PixelData at the end of the input
-	// without one; WSILabs/dicom makes a value that runs past the end of
-	// the input an error (io.ErrUnexpectedEOF), so none parse.
-	parses bool
+	// Upstream ended ints, floats and encapsulated PixelData at the end of
+	// the input without an error; WSILabs/dicom makes a value that runs
+	// past the end of the input an error, so every case fails to parse.
 }{
 	{name: "string", body: explicitElem(tag.TextValue, "UT", 4<<20, incompressible(8<<10))},
 	{name: "OB", body: explicitElem(privateBytesTag, "OB", 4<<20, incompressible(8<<10))},
@@ -606,15 +604,15 @@ func TestParse_UntrustedLimitAllocatesFromBytesRead(t *testing.T) {
 			if limit := uint64(maxBoundedAlloc + 3*len(data)); allocated > limit {
 				t.Errorf("ParseUntilEOF of a %d byte input allocated %d bytes, want at most %d", len(data), allocated, limit)
 			}
-			if (err == nil) != tc.parses {
-				t.Errorf("ParseUntilEOF error = %v", err)
+			if err == nil {
+				t.Error("ParseUntilEOF error = nil, want one")
 			}
 		})
 		t.Run(tc.name+"/deflated", func(t *testing.T) {
 			data := deflatedFile(tc.body)
 			_, err := parseBounded(t, data, uint64(maxBoundedAlloc+3*len(tc.body)), tc.opts...)
-			if (err == nil) != tc.parses {
-				t.Errorf("Parse error = %v", err)
+			if err == nil {
+				t.Error("Parse error = nil, want one")
 			}
 		})
 	}
