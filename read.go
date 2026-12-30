@@ -971,10 +971,12 @@ func (r *reader) readElement(d *Dataset, fc chan<- *frame.Frame) (*Element, erro
 	if err != nil {
 		return nil, fmt.Errorf("readElement: error when reading VL for element %v: %w", t, err)
 	}
-	if delimiter && vl != 0 {
-		// PS3.5 7.5: a delimiter's length is 0. Read as a value's, it made
-		// the parser allocate it.
-		return nil, fmt.Errorf("readElement: delimiter %v has length %d, not 0", t, vl)
+	if delimiter {
+		// PS3.5 7.5 gives a delimiter length 0. Another length is ignored,
+		// as pydicom does and as readRawItem does in encapsulated Pixel
+		// Data: read as a value's, it made the parser allocate it and lose
+		// sync.
+		vl = 0
 	}
 	debug.Logf("readElement: vl: %d", vl)
 
